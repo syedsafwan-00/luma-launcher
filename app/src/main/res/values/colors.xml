@@ -1,0 +1,7 @@
+<resources>
+    <color name="luma_background">#101114</color>
+    <color name="luma_surface">#20232B</color>
+    <color name="luma_text_primary">#FFFFFF</color>
+    <color name="luma_text_secondary">#A5AAB4</color>
+    <color name="luma_accent">#8B9FBA</color>
+</resources>
