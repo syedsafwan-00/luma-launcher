@@ -1,6 +1,7 @@
 package com.luma.launcher.settings
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,14 +14,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,12 +136,19 @@ fun SettingsScreen(
     val resumeTick = rememberResumeTick()
     var route by remember(initialRoute) { mutableStateOf(initialRoute) }
 
+    // Respect Android's native Back gesture inside nested Settings sub-screens
+    BackHandler(enabled = route != SettingsRoute.DASHBOARD) {
+        route = when (route) {
+            SettingsRoute.ICON_PACK -> SettingsRoute.APPEARANCE
+            SettingsRoute.HIDDEN_APPS -> SettingsRoute.DRAWER
+            else -> SettingsRoute.DASHBOARD
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.scrimBackground.copy(alpha = 0.97f))
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
         AnimatedContent(
             targetState = route,
@@ -227,8 +242,15 @@ private fun SettingsDashboard(
     Column(modifier = Modifier.fillMaxSize()) {
         LumaTopBar(title = "LUMA Settings", subtitle = "Less Clutter. More Control.", onBack = onBack)
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (!isDefault) {
@@ -299,7 +321,12 @@ private fun HomeSettingsSubScreen(
         LumaTopBar(title = "Home Screen", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -401,7 +428,12 @@ private fun DrawerSettingsSubScreen(
         LumaTopBar(title = "App Drawer", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -467,7 +499,12 @@ private fun AppearanceSettingsSubScreen(
         LumaTopBar(title = "Theme & Appearance", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -559,7 +596,12 @@ private fun IconPackSubScreen(
         LumaTopBar(title = "Icon Packs", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -620,7 +662,12 @@ private fun GesturesSettingsSubScreen(
         LumaTopBar(title = "Gestures", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -728,7 +775,12 @@ private fun AnimationsSettingsSubScreen(
     val colors = LocalLumaColors.current
     Column(modifier = Modifier.fillMaxSize()) {
         LumaTopBar(title = "Animations", onBack = onBack)
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             LumaCard {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("Animation Intensity", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
@@ -770,7 +822,12 @@ private fun WidgetsSettingsSubScreen(
     val colors = LocalLumaColors.current
     Column(modifier = Modifier.fillMaxSize()) {
         LumaTopBar(title = "Widgets", onBack = onBack)
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             LumaCard {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("$widgetCount Active Widgets", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
@@ -822,7 +879,16 @@ private fun HiddenAppsSubScreen(
                 )
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(hiddenApps, key = { it.componentKey }) { app ->
                     LumaCard {
                         Row(
@@ -854,7 +920,12 @@ private fun BackupSubScreen(
     val colors = LocalLumaColors.current
     Column(modifier = Modifier.fillMaxSize()) {
         LumaTopBar(title = "Backup & Restore", onBack = onBack)
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             LumaCard {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Local JSON Backup", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
@@ -899,11 +970,16 @@ private fun PrivacyAboutSubScreen(
     val colors = LocalLumaColors.current
     Column(modifier = Modifier.fillMaxSize()) {
         LumaTopBar(title = "Privacy & About", onBack = onBack)
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             LumaCard {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("LUMA Launcher", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
-                    Text("Less Clutter. More Control. • v1.0.0", style = MaterialTheme.typography.bodySmall, color = colors.accent)
+                    Text("Less Clutter. More Control. • v${com.luma.launcher.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = colors.accent)
                     Spacer(Modifier.height(6.dp))
                     Text("• No INTERNET permission requested", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                     Text("• No ads, analytics SDKs, or tracking", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)

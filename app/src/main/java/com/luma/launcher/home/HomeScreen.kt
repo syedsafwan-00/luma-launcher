@@ -13,15 +13,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -56,8 +64,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.luma.launcher.appdrawer.AlphabetFastScroller
@@ -107,10 +118,26 @@ fun HomeScreen(
     onWeatherNoteConfigure: () -> Unit
 ) {
     val colors = LocalLumaColors.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val pageCount = if (settings.gestureConfig.horizontalPagesEnabled) 2 else 1
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageCount })
 
+    val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topInset = safeDrawingPadding.calculateTopPadding()
+    val startInset = safeDrawingPadding.calculateStartPadding(layoutDirection)
+    val endInset = safeDrawingPadding.calculateEndPadding(layoutDirection)
+
+    val bottomFloatingReserve = (if (settings.showHomeSearchBar) 66.dp else 0.dp) + 22.dp
+    val listBottomPadding = navBarBottom + bottomFloatingReserve + 12.dp
+
+    val mandatoryGestures = WindowInsets.mandatorySystemGestures
+    val topSystemGesturePx = mandatoryGestures.getTop(density).toFloat()
+    val bottomSystemGesturePx = mandatoryGestures.getBottom(density).toFloat()
+
     var dragAccum by remember { mutableFloatStateOf(0f) }
+    var dragStartedInSystemZone by remember { mutableStateOf(false) }
     var overscrollAccum by remember { mutableFloatStateOf(0f) }
 
     val gestureNestedScroll = remember(onSwipeUpGesture, onSwipeDownGesture) {
@@ -142,32 +169,46 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.scrimBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .nestedScroll(gestureNestedScroll)
             .pointerInput(onDoubleTapGesture) {
                 detectTapGestures(onDoubleTap = { onDoubleTapGesture() })
             }
-            .pointerInput(onSwipeUpGesture, onSwipeDownGesture) {
+            .pointerInput(onSwipeUpGesture, onSwipeDownGesture, topSystemGesturePx, bottomSystemGesturePx) {
                 detectVerticalDragGestures(
-                    onDragStart = { dragAccum = 0f },
+                    onDragStart = { startOffset ->
+                        dragAccum = 0f
+                        // Never compete with Android's native top shade or bottom Home/Recents gesture zones
+                        val inTopZone = startOffset.y < topSystemGesturePx
+                        val inBottomZone = startOffset.y > (size.height - bottomSystemGesturePx)
+                        dragStartedInSystemZone = inTopZone || inBottomZone
+                    },
                     onVerticalDrag = { _, dragAmount ->
-                        dragAccum += dragAmount
+                        if (!dragStartedInSystemZone) {
+                            dragAccum += dragAmount
+                        }
                     },
                     onDragEnd = {
-                        if (dragAccum < -120f) onSwipeUpGesture()
-                        else if (dragAccum > 120f) onSwipeDownGesture()
+                        if (!dragStartedInSystemZone) {
+                            if (dragAccum < -120f) onSwipeUpGesture()
+                            else if (dragAccum > 120f) onSwipeDownGesture()
+                        }
                         dragAccum = 0f
+                        dragStartedInSystemZone = false
+                    },
+                    onDragCancel = {
+                        dragAccum = 0f
+                        dragStartedInSystemZone = false
                     }
                 )
             }
     ) {
         val isWideLayout = maxWidth >= 680.dp
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Content extends fully edge-to-edge behind both status bar and transparent gesture bar
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth().weight(1f)
+                modifier = Modifier.fillMaxSize()
             ) { page ->
                 if (page == 0) {
                     val page0Widgets = remember(widgets) { widgets.filter { it.pageIndex == 0 } }
@@ -182,6 +223,10 @@ fun HomeScreen(
                             widgetHost = widgetHost,
                             widgetRepository = widgetRepository,
                             isEditingWidgets = isEditingWidgets,
+                            topInset = topInset,
+                            bottomInset = listBottomPadding,
+                            startInset = startInset,
+                            endInset = endInset,
                             onToggleEditWidgets = onToggleEditWidgets,
                             onLaunchApp = onLaunchApp,
                             onLongPressApp = onLongPressApp,
@@ -208,6 +253,10 @@ fun HomeScreen(
                             widgetHost = widgetHost,
                             widgetRepository = widgetRepository,
                             isEditingWidgets = isEditingWidgets,
+                            topInset = topInset,
+                            bottomInset = listBottomPadding,
+                            startInset = startInset,
+                            endInset = endInset,
                             onToggleEditWidgets = onToggleEditWidgets,
                             onLaunchApp = onLaunchApp,
                             onLongPressApp = onLongPressApp,
@@ -232,6 +281,10 @@ fun HomeScreen(
                         widgetHost = widgetHost,
                         widgetRepository = widgetRepository,
                         isEditingWidgets = isEditingWidgets,
+                        topInset = topInset,
+                        bottomInset = listBottomPadding,
+                        startInset = startInset,
+                        endInset = endInset,
                         onToggleEditWidgets = onToggleEditWidgets,
                         onOpenWidgetPicker = { onOpenWidgetPicker(1) },
                         onMoveWidget = onMoveWidget,
@@ -244,36 +297,45 @@ fun HomeScreen(
                 }
             }
 
-            // Bottom subtle search bar & page dots
-            if (settings.showHomeSearchBar) {
-                MinimalSearchBar(
-                    onOpenSearch = onOpenSearch,
-                    onOpenDrawer = onOpenDrawer,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
-                )
-            }
-
-            Row(
+            // Floating bottom search bar & subtle page dots — zero opaque navigation bar background
+            Column(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenDrawer)
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(bottom = navBarBottom + 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (pageCount > 1) {
-                    repeat(pageCount) { index ->
-                        val active = pagerState.currentPage == index
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
-                                .clip(CircleShape)
-                                .background(if (active) colors.accent else colors.textSecondary.copy(alpha = 0.4f))
-                        )
+                if (settings.showHomeSearchBar) {
+                    MinimalSearchBar(
+                        onOpenSearch = onOpenSearch,
+                        onOpenDrawer = onOpenDrawer,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDrawer)
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (pageCount > 1) {
+                        repeat(pageCount) { index ->
+                            val active = pagerState.currentPage == index
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) colors.accent else colors.textSecondary.copy(alpha = 0.4f))
+                            )
+                        }
+                    } else {
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Swipe up for apps", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                     }
-                } else {
-                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Swipe up for apps", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -292,6 +354,10 @@ private fun PhoneHomePage(
     widgetHost: LumaAppWidgetHost,
     widgetRepository: WidgetRepository,
     isEditingWidgets: Boolean,
+    topInset: Dp,
+    bottomInset: Dp,
+    startInset: Dp,
+    endInset: Dp,
     onToggleEditWidgets: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
@@ -333,10 +399,13 @@ private fun PhoneHomePage(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(end = if (settings.showAlphabetScrollbar && settings.showAppListOnHome) 26.dp else 0.dp),
-            contentPadding = PaddingValues(bottom = 16.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = topInset,
+                bottom = bottomInset,
+                start = startInset,
+                end = endInset + if (settings.showAlphabetScrollbar && settings.showAppListOnHome) 26.dp else 0.dp
+            )
         ) {
             item {
                 Spacer(Modifier.height(14.dp))
@@ -496,8 +565,8 @@ private fun PhoneHomePage(
                 },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .fillMaxHeight(0.68f)
-                    .padding(end = 2.dp)
+                    .fillMaxHeight()
+                    .padding(top = topInset + 16.dp, bottom = bottomInset, end = endInset + 4.dp)
             )
         }
     }
@@ -514,6 +583,10 @@ private fun TabletHomePage(
     widgetHost: LumaAppWidgetHost,
     widgetRepository: WidgetRepository,
     isEditingWidgets: Boolean,
+    topInset: Dp,
+    bottomInset: Dp,
+    startInset: Dp,
+    endInset: Dp,
     onToggleEditWidgets: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLongPressApp: (AppInfo) -> Unit,
@@ -530,11 +603,15 @@ private fun TabletHomePage(
     onWeatherNoteConfigure: () -> Unit
 ) {
     val colors = LocalLumaColors.current
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = startInset + 12.dp, end = endInset + 12.dp)
+    ) {
         // Left pane: Clock, favourites, widgets
         LazyColumn(
             modifier = Modifier.weight(1.05f).fillMaxHeight(),
-            contentPadding = PaddingValues(bottom = 16.dp)
+            contentPadding = PaddingValues(top = topInset, bottom = bottomInset)
         ) {
             item {
                 HomeClockHeader(
@@ -599,7 +676,7 @@ private fun TabletHomePage(
         val grouped = remember(apps) { apps.groupBy { it.firstLetter }.toSortedMap() }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxHeight(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
+            contentPadding = PaddingValues(top = topInset + 12.dp, bottom = bottomInset)
         ) {
             if (folders.isNotEmpty()) {
                 item { SectionHeader("Folders") }
@@ -649,6 +726,10 @@ private fun WidgetBoardPage(
     widgetHost: LumaAppWidgetHost,
     widgetRepository: WidgetRepository,
     isEditingWidgets: Boolean,
+    topInset: Dp,
+    bottomInset: Dp,
+    startInset: Dp,
+    endInset: Dp,
     onToggleEditWidgets: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
     onMoveWidget: (HomeWidgetEntity, Int) -> Unit,
@@ -661,7 +742,12 @@ private fun WidgetBoardPage(
     val colors = LocalLumaColors.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(
+            start = startInset + 20.dp,
+            end = endInset + 20.dp,
+            top = topInset + 16.dp,
+            bottom = bottomInset
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
